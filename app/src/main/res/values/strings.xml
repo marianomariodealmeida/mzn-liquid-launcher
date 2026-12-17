@@ -3,4 +3,6 @@
     <string name="app_name">MZN Liquid Launcher</string>
     <string name="live_wallpaper_name">Liquid Glass Animado</string>
     <string name="live_wallpaper_description">Gradiente animado estilo vidro líquido, com cores e velocidade configuráveis no MZN Liquid Launcher.</string>
+    <string name="widget_monitor_name">Monitor Liquid</string>
+    <string name="widget_monitor_description">Temperatura da bateria, nível de carga e RAM em tempo real.</string>
 </resources>

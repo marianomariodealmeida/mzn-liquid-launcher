@@ -19,6 +19,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -31,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -41,6 +44,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
+import kotlin.coroutines.resume
 import kotlinx.coroutines.withContext
 
 // ---------------------------------------------------------------------------
@@ -313,4 +317,190 @@ fun VideoBackground(prefs: LauncherPrefs) {
         }
     }
 
+}
+
+// ---------------------------------------------------------------------------
+// Efeito de profundidade estilo iOS (recorte do assunto sobre o relógio)
+// ---------------------------------------------------------------------------
+
+private fun depthFile(context: Context) =
+    java.io.File(context.filesDir, "depth_foreground.png")
+
+private fun depthMetaFile(context: Context) =
+    java.io.File(context.filesDir, "depth_foreground.meta")
+
+private fun decodePhotoBitmap(context: Context, uri: Uri): android.graphics.Bitmap? =
+    runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val source = ImageDecoder.createSource(context.contentResolver, uri)
+            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                val maxSide = 1600
+                val w = info.size.width
+                val h = info.size.height
+                if (w > maxSide || h > maxSide) {
+                    val scale = maxSide.toFloat() / maxOf(w, h)
+                    decoder.setTargetSize(
+                        (w * scale).toInt().coerceAtLeast(1),
+                        (h * scale).toInt().coerceAtLeast(1)
+                    )
+                }
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+        } else {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                android.graphics.BitmapFactory.decodeStream(input)
+            }
+        }
+    }.getOrNull()
+
+/**
+ * Segmenta o assunto principal da foto com o ML Kit Subject Segmentation,
+ * tudo no aparelho, e guarda o recorte (PNG com transparência) no
+ * armazenamento interno. Retorna uma mensagem amigável para a UI.
+ */
+suspend fun processDepthPhoto(context: Context, uriString: String, force: Boolean): String {
+    if (uriString.isBlank()) return "Escolha uma foto primeiro."
+    val meta = depthMetaFile(context)
+    if (!force && depthFile(context).exists() &&
+        runCatching { meta.readText() }.getOrNull() == uriString
+    ) {
+        return "Profundidade já processada para esta foto."
+    }
+    return withContext(Dispatchers.IO) {
+        val bitmap = decodePhotoBitmap(context, Uri.parse(uriString))
+            ?: return@withContext "Não consegui abrir a foto para o efeito de profundidade."
+        val options = com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions.Builder()
+            .enableForegroundBitmap()
+            .build()
+        val segmenter =
+            com.google.mlkit.vision.segmentation.subject.SubjectSegmentation.getClient(options)
+        try {
+            val input = com.google.mlkit.vision.common.InputImage.fromBitmap(bitmap, 0)
+            val result = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+                segmenter.process(input)
+                    .addOnSuccessListener { r -> if (cont.isActive) cont.resume(r) }
+                    .addOnFailureListener { e ->
+                        if (cont.isActive) cont.resumeWith(Result.failure(e))
+                    }
+            }
+            val foreground = result.foregroundBitmap
+                ?: return@withContext "Não encontrei um assunto principal nesta foto; " +
+                    "o wallpaper continua normal, sem profundidade."
+            // Cobertura do recorte: assunto pequeno demais ou foto inteira
+            // não geram efeito útil.
+            val step = maxOf(1, (foreground.width * foreground.height) / 20000)
+            var opaque = 0
+            var total = 0
+            var i = 0
+            val pixels = IntArray(foreground.width * foreground.height)
+            foreground.getPixels(
+                pixels, 0, foreground.width, 0, 0, foreground.width, foreground.height
+            )
+            while (i < pixels.size) {
+                total++
+                if (android.graphics.Color.alpha(pixels[i]) > 40) opaque++
+                i += step
+            }
+            val coverage = if (total == 0) 0f else opaque.toFloat() / total
+            if (coverage < 0.01f || coverage > 0.97f) {
+                depthFile(context).delete()
+                meta.delete()
+                return@withContext "Não encontrei um assunto principal claro nesta foto; " +
+                    "o wallpaper continua normal, sem profundidade."
+            }
+            depthFile(context).outputStream().use { out ->
+                foreground.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+            }
+            meta.writeText(uriString)
+            "Profundidade pronta: o assunto da foto fica na frente do relógio."
+        } catch (e: Exception) {
+            "A segmentação não funcionou agora (o modelo pode estar baixando). " +
+                "Tente reprocessar em alguns instantes; o wallpaper continua normal."
+        } finally {
+            runCatching { segmenter.close() }
+        }
+    }
+}
+
+/**
+ * Camada do recorte do assunto, desenhada sobre o relógio da home, com
+ * parallax pelo acelerômetro. Não intercepta toques.
+ */
+@Composable
+fun DepthForeground(prefs: LauncherPrefs) {
+    if (!prefs.depthEnabled || prefs.backgroundType != BackgroundType.IMAGEM ||
+        prefs.backgroundUri.isBlank()
+    ) return
+    val context = LocalContext.current
+    var bitmap by remember(prefs.backgroundUri) {
+        mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+    }
+    LaunchedEffect(prefs.backgroundUri) {
+        bitmap = withContext(Dispatchers.IO) {
+            val metaOk = runCatching {
+                depthMetaFile(context).readText() == prefs.backgroundUri
+            }.getOrDefault(false)
+            if (!metaOk) {
+                processDepthPhoto(context, prefs.backgroundUri, force = false)
+            }
+            runCatching {
+                android.graphics.BitmapFactory.decodeFile(depthFile(context).absolutePath)
+                    ?.let { bmp ->
+                        // Só mostra se o recorte é da foto atual.
+                        val stillOk = runCatching {
+                            depthMetaFile(context).readText() == prefs.backgroundUri
+                        }.getOrDefault(false)
+                        if (stillOk) bmp.asImageBitmap() else null
+                    }
+            }.getOrNull()
+        }
+    }
+    val image = bitmap ?: return
+
+    var tiltX by remember { mutableStateOf(0f) }
+    var tiltY by remember { mutableStateOf(0f) }
+    val parallaxOn = !prefs.pauseAnimations && prefs.depthParallax > 0.01f
+    DisposableEffect(parallaxOn) {
+        if (!parallaxOn) {
+            onDispose { }
+        } else {
+            val sensorManager = context.getSystemService(Context.SENSOR_SERVICE)
+                as? android.hardware.SensorManager
+            val sensor = sensorManager?.getDefaultSensor(
+                android.hardware.Sensor.TYPE_ACCELEROMETER
+            )
+            val listener = object : android.hardware.SensorEventListener {
+                override fun onSensorChanged(event: android.hardware.SensorEvent) {
+                    // Passa-baixa simples para o movimento ficar suave.
+                    tiltX += ((-event.values[0] / 9.8f) - tiltX) * 0.08f
+                    tiltY += (((event.values[1] - 9.8f) / 9.8f) - tiltY) * 0.08f
+                }
+                override fun onAccuracyChanged(
+                    sensor: android.hardware.Sensor?, accuracy: Int
+                ) = Unit
+            }
+            if (sensorManager != null && sensor != null) {
+                sensorManager.registerListener(
+                    listener, sensor, android.hardware.SensorManager.SENSOR_DELAY_UI
+                )
+            }
+            onDispose { sensorManager?.unregisterListener(listener) }
+        }
+    }
+
+    val maxShift = 22f * prefs.depthParallax
+    androidx.compose.foundation.Image(
+        bitmap = image,
+        contentDescription = null,
+        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(300.dp)
+            .graphicsLayer {
+                translationX = tiltX * maxShift * density
+                translationY = (tiltY * maxShift + prefs.depthOffsetY) * density
+                scaleX = prefs.depthScale
+                scaleY = prefs.depthScale
+            }
+    )
 }

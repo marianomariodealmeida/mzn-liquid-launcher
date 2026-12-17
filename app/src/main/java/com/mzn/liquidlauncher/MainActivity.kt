@@ -137,7 +137,7 @@ data class AppEntry(
 
 enum class ThemeMode { AUTOMATICO, CLARO, ESCURO }
 
-enum class Screen { HOME, DRAWER, SETTINGS }
+enum class Screen { HOME, DRAWER, SETTINGS, TOOLS, LEVEL, MONITOR }
 
 enum class BackgroundType { SISTEMA, IMAGEM, GIF, VIDEO, ANIMADO }
 
@@ -170,7 +170,19 @@ data class LauncherPrefs(
     val iconAnimationSpeed: Float = 1f,
     val iconAnimationScope: IconAnimationScope = IconAnimationScope.HOME_E_DOCK,
     val tapBounce: Boolean = true,
-    val liveIcons: Boolean = true
+    val liveIcons: Boolean = true,
+    // Profundidade estilo iOS na foto de wallpaper
+    val depthEnabled: Boolean = true,
+    val depthParallax: Float = 0.5f,
+    val depthScale: Float = 1f,
+    val depthOffsetY: Float = 0f,
+    // Ferramentas
+    val autoCleanCache: Boolean = false,
+    val hibernateApps: Set<String> = emptySet(),
+    val protectedApps: Set<String> = emptySet(),
+    val autoHibernateOnLock: Boolean = false,
+    val bubbleSound: Boolean = false,
+    val monitorIntervalSec: Int = 5
 )
 
 class PrefsStore(context: Context) {
@@ -209,7 +221,17 @@ class PrefsStore(context: Context) {
             )
         }.getOrDefault(IconAnimationScope.HOME_E_DOCK),
         tapBounce = sp.getBoolean("tapBounce", true),
-        liveIcons = sp.getBoolean("liveIcons", true)
+        liveIcons = sp.getBoolean("liveIcons", true),
+        depthEnabled = sp.getBoolean("depthEnabled", true),
+        depthParallax = sp.getFloat("depthParallax", 0.5f),
+        depthScale = sp.getFloat("depthScale", 1f),
+        depthOffsetY = sp.getFloat("depthOffsetY", 0f),
+        autoCleanCache = sp.getBoolean("autoCleanCache", false),
+        hibernateApps = sp.getStringSet("hibernateApps", emptySet())?.toSet() ?: emptySet(),
+        protectedApps = sp.getStringSet("protectedApps", emptySet())?.toSet() ?: emptySet(),
+        autoHibernateOnLock = sp.getBoolean("autoHibernateOnLock", false),
+        bubbleSound = sp.getBoolean("bubbleSound", false),
+        monitorIntervalSec = sp.getInt("monitorIntervalSec", 5)
     )
 
     fun save(p: LauncherPrefs) {
@@ -237,6 +259,16 @@ class PrefsStore(context: Context) {
             .putString("iconAnimationScope", p.iconAnimationScope.name)
             .putBoolean("tapBounce", p.tapBounce)
             .putBoolean("liveIcons", p.liveIcons)
+            .putBoolean("depthEnabled", p.depthEnabled)
+            .putFloat("depthParallax", p.depthParallax)
+            .putFloat("depthScale", p.depthScale)
+            .putFloat("depthOffsetY", p.depthOffsetY)
+            .putBoolean("autoCleanCache", p.autoCleanCache)
+            .putStringSet("hibernateApps", p.hibernateApps)
+            .putStringSet("protectedApps", p.protectedApps)
+            .putBoolean("autoHibernateOnLock", p.autoHibernateOnLock)
+            .putBoolean("bubbleSound", p.bubbleSound)
+            .putInt("monitorIntervalSec", p.monitorIntervalSec)
             .apply()
     }
 }
@@ -384,6 +416,10 @@ fun LiquidLauncherApp() {
     LaunchedEffect(Unit) {
         apps = withContext(Dispatchers.IO) { loadLaunchableApps(context) }
     }
+    androidx.compose.runtime.DisposableEffect(prefs.autoHibernateOnLock, prefs.hibernateApps, prefs.protectedApps) {
+        val receiver = if (prefs.autoHibernateOnLock) registerScreenOffHibernate(context, prefs) else null
+        onDispose { receiver?.let { runCatching { context.unregisterReceiver(it) } } }
+    }
 
     val dark = when (prefs.themeMode) {
         ThemeMode.ESCURO -> true
@@ -402,6 +438,7 @@ fun LiquidLauncherApp() {
                     prefs = prefs,
                     onOpenDrawer = { screen = Screen.DRAWER },
                     onOpenSettings = { screen = Screen.SETTINGS },
+                    onOpenTools = { screen = Screen.TOOLS },
                     onLongPress = { menuApp = it }
                 )
                 Screen.DRAWER -> DrawerScreen(
@@ -414,8 +451,17 @@ fun LiquidLauncherApp() {
                     apps = apps,
                     prefs = prefs,
                     onUpdate = ::update,
-                    onBack = { screen = Screen.HOME }
+                    onBack = { screen = Screen.HOME },
+                    onOpenTools = { screen = Screen.TOOLS }
                 )
+                Screen.TOOLS -> ToolsScreen(
+                    apps = apps, prefs = prefs, onUpdate = ::update,
+                    onBack = { screen = Screen.HOME },
+                    onOpenLevel = { screen = Screen.LEVEL },
+                    onOpenMonitor = { screen = Screen.MONITOR }
+                )
+                Screen.LEVEL -> BubbleLevelScreen(prefs, ::update) { screen = Screen.TOOLS }
+                Screen.MONITOR -> MonitorScreen(prefs, ::update) { screen = Screen.TOOLS }
             }
         }
 
@@ -752,6 +798,7 @@ fun HomeScreen(
     prefs: LauncherPrefs,
     onOpenDrawer: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenTools: () -> Unit,
     onLongPress: (AppEntry) -> Unit
 ) {
     val favorites = apps.filter { it.key in prefs.favorites }
@@ -775,8 +822,15 @@ fun HomeScreen(
                         .padding(20.dp),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    ClockHeader(prefs, compact = true)
-                    SettingsPill(prefs, onOpenSettings)
+                    Column {
+                        ClockHeader(prefs, compact = true)
+                        DepthForeground(prefs)
+                    }
+                    Column {
+                        SettingsPill(prefs, onOpenSettings)
+                        Spacer(Modifier.height(8.dp))
+                        ToolsPill(prefs, onOpenTools)
+                    }
                 }
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columns),
@@ -799,12 +853,14 @@ fun HomeScreen(
             Column(Modifier.fillMaxSize()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.End
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
+                    ToolsPill(prefs, onOpenTools)
                     SettingsPill(prefs, onOpenSettings)
                 }
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     ClockHeader(prefs, compact = false)
+                    DepthForeground(prefs)
                 }
                 Spacer(Modifier.height(10.dp))
                 LazyVerticalGrid(
@@ -843,6 +899,18 @@ fun SettingsPill(prefs: LauncherPrefs, onClick: () -> Unit) {
             )
             Spacer(Modifier.width(6.dp))
             Text("Personalizar", color = contentColorFor(prefs), fontSize = 14.sp)
+        }
+    }
+}
+
+@Composable
+fun ToolsPill(prefs: LauncherPrefs, onClick: () -> Unit) {
+    GlassPanel(prefs = prefs, radiusDp = 999f) {
+        Row(
+            modifier = Modifier.clickable { onClick() }.padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Ferramentas", color = contentColorFor(prefs), fontSize = 14.sp)
         }
     }
 }
@@ -1039,7 +1107,8 @@ fun SettingsScreen(
     apps: List<AppEntry>,
     prefs: LauncherPrefs,
     onUpdate: ((LauncherPrefs) -> LauncherPrefs) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenTools: () -> Unit = {}
 ) {
     BackHandler { onBack() }
     val color = contentColorFor(prefs)
@@ -1070,6 +1139,12 @@ fun SettingsScreen(
             else -> BackgroundType.IMAGEM
         }
         onUpdate { it.copy(backgroundType = type, backgroundUri = uri.toString()) }
+        if (type == BackgroundType.IMAGEM && prefs.depthEnabled) {
+            wallpaperMessage = "Processando profundidade da foto no aparelho…"
+            scope.launch {
+                wallpaperMessage = processDepthPhoto(settingsContext, uri.toString(), force = true)
+            }
+        }
         wallpaperMessage = when (type) {
             BackgroundType.VIDEO -> "Vídeo definido como fundo do launcher."
             BackgroundType.GIF -> "GIF animado definido como fundo do launcher."
@@ -1355,6 +1430,53 @@ fun SettingsScreen(
                     Text("Ativar wallpaper animado do sistema")
                 }
 
+                SectionTitle("Profundidade da foto (estilo iOS)", color)
+                Text(
+                    "Recorta o assunto principal da foto no próprio aparelho " +
+                        "(ML Kit, sem enviar a foto para servidor) e coloca o recorte " +
+                        "na frente do relógio, com parallax ao inclinar o celular.",
+                    color = color.copy(alpha = 0.75f), fontSize = 14.sp
+                )
+                SwitchRow("Ativar efeito de profundidade", prefs.depthEnabled, color) { checked ->
+                    onUpdate { it.copy(depthEnabled = checked) }
+                    if (checked && prefs.backgroundType == BackgroundType.IMAGEM &&
+                        prefs.backgroundUri.isNotBlank()
+                    ) {
+                        wallpaperMessage = "Processando profundidade da foto no aparelho…"
+                        scope.launch {
+                            wallpaperMessage = processDepthPhoto(
+                                settingsContext, prefs.backgroundUri, force = false
+                            )
+                        }
+                    }
+                }
+                SliderRow("Intensidade do parallax", "${(prefs.depthParallax * 100).toInt()}%",
+                    prefs.depthParallax, 0f..1f, color = color) { v ->
+                    onUpdate { it.copy(depthParallax = v) }
+                }
+                SliderRow("Tamanho do recorte", "${(prefs.depthScale * 100).toInt()}%",
+                    prefs.depthScale, 0.7f..1.5f, color = color) { v ->
+                    onUpdate { it.copy(depthScale = v) }
+                }
+                SliderRow("Posição vertical do recorte", "${prefs.depthOffsetY.toInt()} dp",
+                    prefs.depthOffsetY, -120f..120f, color = color) { v ->
+                    onUpdate { it.copy(depthOffsetY = v) }
+                }
+                if (prefs.backgroundType == BackgroundType.IMAGEM &&
+                    prefs.backgroundUri.isNotBlank()
+                ) {
+                    OutlinedButton(onClick = {
+                        wallpaperMessage = "Reprocessando a foto no aparelho…"
+                        scope.launch {
+                            wallpaperMessage = processDepthPhoto(
+                                settingsContext, prefs.backgroundUri, force = true
+                            )
+                        }
+                    }) { Text("Reprocessar foto para profundidade") }
+                }
+                Spacer(Modifier.height(10.dp))
+                Button(onClick = onOpenTools) { Text("Abrir Ferramentas") }
+
                 SectionTitle("Ícones animados", color)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1491,7 +1613,7 @@ fun SettingsScreen(
 
                 Spacer(Modifier.height(28.dp))
                 Text(
-                    "MZN Liquid Launcher 1.1.0 • Feito para deixar o Android com visual de vidro líquido.",
+                    "MZN Liquid Launcher 1.3.0 • Feito para deixar o Android com visual de vidro líquido.",
                     color = color.copy(alpha = 0.6f),
                     fontSize = 12.sp
                 )

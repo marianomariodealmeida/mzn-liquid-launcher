@@ -51,6 +51,26 @@ personalização de praticamente tudo.
   a gaveta. Dá para desligar tudo.
 - **Ícones vivos** na home: relógio com segundos e calendário com o dia
   atual, atualizados em tempo real (desligáveis).
+- **Profundidade da foto estilo iOS**: ao escolher uma foto como wallpaper,
+  o assunto principal (pessoa, pet ou objeto) é recortado no próprio
+  aparelho com ML Kit Subject Segmentation — sem enviar a foto para
+  servidor — e desenhado na frente do relógio, com parallax ao inclinar o
+  celular. Intensidade, tamanho e posição do recorte são configuráveis;
+  se nenhum assunto claro for encontrado, a foto continua normal.
+- **Ferramentas nativas** (botão Ferramentas na home):
+  - **Limpador de cache**: limpa o cache do próprio launcher mostrando o
+    espaço liberado, limpeza automática diária opcional e lista dos apps
+    com maior cache (com acesso ao uso concedido), abrindo a tela de cada
+    app para limpar com um toque;
+  - **Hibernar apps (estilo Greenify)**: marque apps para encerrar
+    processos em segundo plano, manualmente ou ao bloquear a tela, com
+    lista de protegidos (telefone e mensagens nunca são fechados) e
+    atalho para forçar a parada na tela do app;
+  - **Nível de bolha**: bolha 2D com ângulos X/Y em graus, calibração,
+    trava de leitura, vibração e som opcional ao nivelar;
+  - **Monitor de temperatura e desempenho**: temperatura e nível da
+    bateria, RAM, armazenamento livre e carga do sistema em tempo real,
+    mais um **widget** para a tela inicial do Android.
 - Interface em **português (pt-BR)**.
 
 ## Screenshots
@@ -99,7 +119,12 @@ Imagens, GIFs e vídeos de fundo são escolhidos por você no seletor do
 sistema (Photo Picker / documentos), sem permissão ampla de galeria; o
 app guarda só a permissão de leitura daquele arquivo. A permissão
 `SET_WALLPAPER` (normal, sem diálogo) só é usada quando você confirma
-"aplicar também como papel de parede do sistema".
+"aplicar também como papel de parede do sistema". As Ferramentas usam
+`KILL_BACKGROUND_PROCESSES` (hibernar marcados), `VIBRATE` (nível de
+bolha) e `PACKAGE_USAGE_STATS` — esta última só funciona se você conceder
+manualmente em Configurações → Acesso ao uso, e serve para listar cache e
+apps recentes. O modelo de segmentação da profundidade é baixado pelo
+Google Play services e roda no aparelho; a foto não sai do celular.
 
 ## Limitações honestas
 
@@ -118,7 +143,19 @@ app guarda só a permissão de leitura daquele arquivo. A permissão
   versões anteriores, o escurecimento continua funcionando e o blur é
   ignorado. GIF animado exige Android 9 (API 28+); antes disso aparece o
   primeiro quadro, estático.
-- **Widgets e notificações nos ícones (badges)** ainda não são suportados.
+- **Limpar cache e forçar parada de outros apps**: sem root, o Android
+  não permite que um app faça isso por outro. O limpador limpa o cache do
+  próprio launcher e leva você à tela certa de cada app; o hibernador usa
+  `killBackgroundProcesses`, cujo efeito o Android moderno limita (apps
+  podem voltar), e oferece o atalho para forçar a parada manualmente.
+  Nada aqui usa root nem acessibilidade para clicar sozinho.
+- **Temperatura da CPU e uso total de CPU** não são expostos de forma
+  confiável sem root; o monitor mostra temperatura da bateria, carga do
+  sistema e consumo do próprio launcher.
+- **Profundidade da foto** depende da segmentação: fotos com assunto
+  claro e bem focado funcionam melhor; bordas podem ficar imperfeitas e
+  o recorte aparece sobre a área do relógio, não sobre a tela inteira.
+- **Notificações nos ícones (badges)** ainda não são suportadas.
 - **Pastas e páginas múltiplas** da tela inicial ainda não existem;
   favoritos + gaveta com busca cobrem o uso diário.
 - O APK das releases é **debug, sem assinatura de loja** — ideal para uso
