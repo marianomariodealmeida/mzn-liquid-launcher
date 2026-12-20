@@ -27,8 +27,8 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Compilar APK debug e release (sem assinatura)
-        run: gradle assembleDebug assembleRelease --stacktrace
+      - name: Compilar APK debug
+        run: gradle assembleDebug --stacktrace
 
       - name: Publicar APKs como artifact
         uses: actions/upload-artifact@v4
@@ -36,15 +36,14 @@ jobs:
           name: mzn-liquid-launcher-apks
           path: |
             app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
 
       - name: Criar release com APK debug (apenas na main)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.0-${{ github.run_number }}
-          name: MZN Liquid Launcher 1.1.0 (build ${{ github.run_number }})
+          tag_name: v1.3.0-${{ github.run_number }}
+          name: MZN Liquid Launcher 1.3.0 (build ${{ github.run_number }})
           body: |
             APK debug do MZN Liquid Launcher, gerado automaticamente pelo GitHub Actions.
             Instale o APK e defina o app como tela inicial padrão nas configurações do Android.
