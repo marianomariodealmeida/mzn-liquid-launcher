@@ -181,7 +181,13 @@ data class LauncherPrefs(
     val protectedApps: Set<String> = emptySet(),
     val autoHibernateOnLock: Boolean = false,
     val bubbleSound: Boolean = false,
-    val monitorIntervalSec: Int = 5
+    val monitorIntervalSec: Int = 5,
+    // Fase 1: layout livre, pastas, widgets, ocultos, nomes/ícones customizados
+    val hiddenApps: Set<String> = emptySet(),
+    val customLabelsJson: String = "",
+    val customIconsJson: String = "",
+    val homeLayoutJson: String = "",
+    val dockLayoutJson: String = ""
 )
 
 class PrefsStore(context: Context) {
@@ -230,7 +236,12 @@ class PrefsStore(context: Context) {
         protectedApps = sp.getStringSet("protectedApps", emptySet())?.toSet() ?: emptySet(),
         autoHibernateOnLock = sp.getBoolean("autoHibernateOnLock", false),
         bubbleSound = sp.getBoolean("bubbleSound", false),
-        monitorIntervalSec = sp.getInt("monitorIntervalSec", 5)
+        monitorIntervalSec = sp.getInt("monitorIntervalSec", 5),
+        hiddenApps = sp.getStringSet("hiddenApps", emptySet())?.toSet() ?: emptySet(),
+        customLabelsJson = sp.getString("customLabelsJson", "") ?: "",
+        customIconsJson = sp.getString("customIconsJson", "") ?: "",
+        homeLayoutJson = sp.getString("homeLayoutJson", "") ?: "",
+        dockLayoutJson = sp.getString("dockLayoutJson", "") ?: ""
     )
 
     fun save(p: LauncherPrefs) {
@@ -268,6 +279,11 @@ class PrefsStore(context: Context) {
             .putBoolean("autoHibernateOnLock", p.autoHibernateOnLock)
             .putBoolean("bubbleSound", p.bubbleSound)
             .putInt("monitorIntervalSec", p.monitorIntervalSec)
+            .putStringSet("hiddenApps", p.hiddenApps)
+            .putString("customLabelsJson", p.customLabelsJson)
+            .putString("customIconsJson", p.customIconsJson)
+            .putString("homeLayoutJson", p.homeLayoutJson)
+            .putString("dockLayoutJson", p.dockLayoutJson)
             .apply()
     }
 }
@@ -307,7 +323,7 @@ private fun loadLaunchableApps(context: Context): List<AppEntry> {
         .sortedBy { it.label.lowercase(Locale("pt", "BR")) }
 }
 
-private fun launchApp(context: Context, app: AppEntry) {
+fun launchApp(context: Context, app: AppEntry) {
     val intent = Intent(Intent.ACTION_MAIN).apply {
         addCategory(Intent.CATEGORY_LAUNCHER)
         component = ComponentName(app.packageName, app.className)
@@ -316,7 +332,7 @@ private fun launchApp(context: Context, app: AppEntry) {
     runCatching { context.startActivity(intent) }
 }
 
-private fun openAppInfo(context: Context, app: AppEntry) {
+fun openAppInfo(context: Context, app: AppEntry) {
     val intent = Intent(
         Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
         Uri.fromParts("package", app.packageName, null)
@@ -324,7 +340,7 @@ private fun openAppInfo(context: Context, app: AppEntry) {
     runCatching { context.startActivity(intent) }
 }
 
-private fun uninstallApp(context: Context, app: AppEntry) {
+fun uninstallApp(context: Context, app: AppEntry) {
     val intent = Intent(
         Intent.ACTION_DELETE,
         Uri.fromParts("package", app.packageName, null)
@@ -432,15 +448,16 @@ fun LiquidLauncherApp() {
         Box(Modifier.fillMaxSize()) {
             LauncherBackground(prefs)
             when (screen) {
-                Screen.HOME -> HomeScreen(
+                Screen.HOME -> Phase1Home(
                     apps = apps,
                     prefs = prefs,
+                    onUpdate = ::update,
                     onOpenDrawer = { screen = Screen.DRAWER },
                     onOpenSettings = { screen = Screen.SETTINGS },
                     onOpenTools = { screen = Screen.TOOLS },
                     onLongPress = { menuApp = it }
                 )
-                Screen.DRAWER -> DrawerScreen(
+                Screen.DRAWER -> Phase1Drawer(
                     apps = apps,
                     prefs = prefs,
                     onBack = { screen = Screen.HOME },
@@ -450,6 +467,7 @@ fun LiquidLauncherApp() {
                     apps = apps,
                     prefs = prefs,
                     onUpdate = ::update,
+                    onReloadPrefs = { prefs = store.load() },
                     onBack = { screen = Screen.HOME },
                     onOpenTools = { screen = Screen.TOOLS }
                 )
@@ -465,8 +483,9 @@ fun LiquidLauncherApp() {
         }
 
         menuApp?.let { app ->
-            AppMenuDialog(
+            Phase1AppMenu(
                 app = app,
+                apps = apps,
                 prefs = prefs,
                 onDismiss = { menuApp = null },
                 onUpdate = ::update
@@ -512,6 +531,9 @@ fun AppIcon(
     prefs: LauncherPrefs,
     showLabel: Boolean = prefs.showLabels,
     animate: Boolean = true,
+    labelOverride: String? = null,
+    iconOverride: ImageBitmap? = null,
+    onClickOverride: (() -> Unit)? = null,
     onLongPress: (AppEntry) -> Unit
 ) {
     val context = LocalContext.current
@@ -569,7 +591,7 @@ fun AppIcon(
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = { launchApp(context, app) },
+                onClick = { onClickOverride?.invoke() ?: launchApp(context, app) },
                 onLongClick = { onLongPress(app) }
             )
             .padding(4.dp)
@@ -588,10 +610,10 @@ fun AppIcon(
                 }
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                if (app.icon != null) {
+                if ((iconOverride ?: app.icon) != null) {
                     Image(
-                        bitmap = app.icon,
-                        contentDescription = app.label,
+                        bitmap = (iconOverride ?: app.icon)!!,
+                        contentDescription = labelOverride ?: app.label,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .size(prefs.iconSize.dp)
@@ -599,7 +621,7 @@ fun AppIcon(
                     )
                 } else {
                     Text(
-                        text = app.label.take(1).uppercase(),
+                        text = (labelOverride ?: app.label).take(1).uppercase(),
                         color = color,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold
@@ -629,7 +651,7 @@ fun AppIcon(
         if (showLabel) {
             Spacer(Modifier.height(4.dp))
             Text(
-                text = app.label,
+                text = labelOverride ?: app.label,
                 color = color,
                 fontSize = 12.sp,
                 maxLines = 1,
@@ -1107,7 +1129,8 @@ fun SettingsScreen(
     prefs: LauncherPrefs,
     onUpdate: ((LauncherPrefs) -> LauncherPrefs) -> Unit,
     onBack: () -> Unit,
-    onOpenTools: () -> Unit = {}
+    onOpenTools: () -> Unit = {},
+    onReloadPrefs: () -> Unit = {}
 ) {
     BackHandler { onBack() }
     val color = contentColorFor(prefs)
@@ -1593,6 +1616,9 @@ fun SettingsScreen(
                     }
                 }
 
+                SectionTitle("Backup", color)
+                BackupSection(prefs = prefs, color = color, onReloadPrefs = onReloadPrefs)
+
                 SectionTitle("Launcher padrão", color)
                 val context = LocalContext.current
                 Text(
@@ -1612,7 +1638,7 @@ fun SettingsScreen(
 
                 Spacer(Modifier.height(28.dp))
                 Text(
-                    "MZN Liquid Launcher 1.3.0 • Feito para deixar o Android com visual de vidro líquido.",
+                    "MZN Liquid Launcher 1.4.0 • Feito para deixar o Android com visual de vidro líquido.",
                     color = color.copy(alpha = 0.6f),
                     fontSize = 12.sp
                 )
