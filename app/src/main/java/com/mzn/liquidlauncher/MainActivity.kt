@@ -58,7 +58,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.item
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -1191,7 +1190,7 @@ fun SettingsScreen(
         if (!opened) {
             runCatching {
                 settingsContext.startActivity(
-                    Intent(WallpaperManager.ACTION_SET_WALLPAPER)
+                    Intent(Intent.ACTION_SET_WALLPAPER)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
             }
