@@ -72,6 +72,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.core.content.ContextCompat
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.math.atan2
@@ -231,7 +232,12 @@ fun registerScreenOffHibernate(context: Context, prefs: LauncherPrefs): Broadcas
             }
         }
     }
-    context.registerReceiver(receiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
+    ContextCompat.registerReceiver(
+        context,
+        receiver,
+        IntentFilter(Intent.ACTION_SCREEN_OFF),
+        ContextCompat.RECEIVER_NOT_EXPORTED
+    )
     return receiver
 }
 
