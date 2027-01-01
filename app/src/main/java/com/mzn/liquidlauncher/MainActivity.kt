@@ -99,14 +99,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -138,13 +142,14 @@ enum class ThemeMode { AUTOMATICO, CLARO, ESCURO }
 
 enum class Screen { HOME, DRAWER, SETTINGS, TOOLS, LEVEL, MONITOR }
 
-enum class BackgroundType { SISTEMA, IMAGEM, GIF, VIDEO, ANIMADO }
+enum class BackgroundType { SISTEMA, TEMA, IMAGEM, GIF, VIDEO, ANIMADO }
 
 enum class IconAnimation { NENHUM, FLUTUAR, BALANCO, BRILHO, PULSO }
 
 enum class IconAnimationScope { HOME_E_DOCK, TODOS }
 
 data class LauncherPrefs(
+    val launcherTheme: LauncherTheme = LauncherTheme.LIQUID_GLASS,
     val glassAlpha: Float = 0.35f,          // transparência do vidro (0..1)
     val tintArgb: Int = 0xFFFFFFFF.toInt(), // cor/tint do vidro
     val glassIntensity: Float = 0.6f,       // brilho/borda do vidro (blur simulado)
@@ -194,6 +199,9 @@ class PrefsStore(context: Context) {
     private val sp = context.getSharedPreferences("liquid_launcher", Context.MODE_PRIVATE)
 
     fun load(): LauncherPrefs = LauncherPrefs(
+        launcherTheme = runCatching {
+            LauncherTheme.valueOf(sp.getString("launcherTheme", LauncherTheme.LIQUID_GLASS.name)!!)
+        }.getOrDefault(LauncherTheme.LIQUID_GLASS),
         glassAlpha = sp.getFloat("glassAlpha", 0.35f),
         tintArgb = sp.getInt("tintArgb", 0xFFFFFFFF.toInt()),
         glassIntensity = sp.getFloat("glassIntensity", 0.6f),
@@ -246,6 +254,7 @@ class PrefsStore(context: Context) {
 
     fun save(p: LauncherPrefs) {
         sp.edit()
+            .putString("launcherTheme", p.launcherTheme.name)
             .putFloat("glassAlpha", p.glassAlpha)
             .putInt("tintArgb", p.tintArgb)
             .putFloat("glassIntensity", p.glassIntensity)
@@ -374,38 +383,63 @@ fun GlassPanel(
     prefs: LauncherPrefs,
     modifier: Modifier = Modifier,
     radiusDp: Float = prefs.cornerRadius,
+    tileTint: Color? = null,
     content: @Composable () -> Unit
 ) {
-    val shape = RoundedCornerShape(radiusDp.dp)
+    val isHp = prefs.launcherTheme == LauncherTheme.HARRY_POTTER
+    // No tema Harry Potter, tile de ícone é círculo marrom/laranja/creme
+    // (como os botões da referência) e painel grande é pergaminho com
+    // borda dourada. No Liquid Glass, o vidro translúcido de sempre.
+    val shape = if (isHp && tileTint != null) CircleShape else RoundedCornerShape(radiusDp.dp)
     val tint = Color(prefs.tintArgb)
     val borderAlpha = 0.15f + 0.55f * prefs.glassIntensity
+    val backgroundBrush: Brush
+    val borderBrush: Brush
+    val borderWidth = if (isHp) 1.5.dp else 1.dp
+    if (isHp && tileTint != null) {
+        backgroundBrush = Brush.verticalGradient(
+            listOf(tileTint.copy(alpha = 0.92f), tileTint)
+        )
+        borderBrush = Brush.verticalGradient(
+            listOf(HpColors.gold.copy(alpha = 0.95f), HpColors.brown.copy(alpha = 0.75f))
+        )
+    } else if (isHp) {
+        val alpha = prefs.glassAlpha.coerceIn(0.55f, 1f)
+        backgroundBrush = Brush.verticalGradient(
+            listOf(
+                HpColors.parchmentLight.copy(alpha = alpha),
+                HpColors.parchment.copy(alpha = alpha)
+            )
+        )
+        borderBrush = Brush.verticalGradient(
+            listOf(HpColors.gold.copy(alpha = 0.9f), HpColors.brown.copy(alpha = 0.55f))
+        )
+    } else {
+        backgroundBrush = Brush.verticalGradient(
+            listOf(
+                tint.copy(alpha = (prefs.glassAlpha + 0.12f).coerceAtMost(1f)),
+                tint.copy(alpha = prefs.glassAlpha)
+            )
+        )
+        borderBrush = Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = borderAlpha),
+                Color.White.copy(alpha = borderAlpha * 0.25f)
+            )
+        )
+    }
     Box(
         modifier = modifier
             .shadow(elevation = 12.dp, shape = shape, clip = false)
             .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        tint.copy(alpha = (prefs.glassAlpha + 0.12f).coerceAtMost(1f)),
-                        tint.copy(alpha = prefs.glassAlpha)
-                    )
-                )
-            )
-            .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = borderAlpha),
-                        Color.White.copy(alpha = borderAlpha * 0.25f)
-                    )
-                ),
-                shape = shape
-            )
+            .background(backgroundBrush)
+            .border(width = borderWidth, brush = borderBrush, shape = shape)
     ) { content() }
 }
 
 @Composable
 fun contentColorFor(prefs: LauncherPrefs): Color {
+    if (prefs.launcherTheme == LauncherTheme.HARRY_POTTER) return HpColors.darkBrown
     val dark = when (prefs.themeMode) {
         ThemeMode.ESCURO -> true
         ThemeMode.CLARO -> false
@@ -436,12 +470,30 @@ fun LiquidLauncherApp() {
         onDispose { receiver?.let { runCatching { context.unregisterReceiver(it) } } }
     }
 
-    val dark = when (prefs.themeMode) {
+    val isHp = prefs.launcherTheme == LauncherTheme.HARRY_POTTER
+    val dark = !isHp && when (prefs.themeMode) {
         ThemeMode.ESCURO -> true
         ThemeMode.CLARO -> false
         ThemeMode.AUTOMATICO -> isSystemInDarkTheme()
     }
-    MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+    val colorScheme = if (isHp) {
+        lightColorScheme(
+            primary = HpColors.brown,
+            onPrimary = HpColors.cream,
+            primaryContainer = HpColors.orange,
+            onPrimaryContainer = HpColors.darkBrown,
+            secondary = HpColors.burgundy,
+            onSecondary = HpColors.cream,
+            background = HpColors.parchment,
+            onBackground = HpColors.darkBrown,
+            surface = HpColors.parchmentLight,
+            onSurface = HpColors.darkBrown,
+            surfaceVariant = HpColors.parchment,
+            onSurfaceVariant = HpColors.deepBrown,
+            outline = HpColors.gold
+        )
+    } else if (dark) darkColorScheme() else lightColorScheme()
+    MaterialTheme(colorScheme = colorScheme) {
         // Fundo: no modo SISTEMA a janela é transparente e o wallpaper do
         // Android aparece atrás; nos outros modos o launcher desenha o
         // próprio papel de parede (imagem, GIF, vídeo ou animado embutido).
@@ -508,18 +560,50 @@ fun ClockHeader(prefs: LauncherPrefs, compact: Boolean) {
     val date = SimpleDateFormat("EEEE, d 'de' MMMM", locale).format(now)
         .replaceFirstChar { it.uppercase(locale) }
     val color = contentColorFor(prefs)
+    val isHp = prefs.launcherTheme == LauncherTheme.HARRY_POTTER
     Column(horizontalAlignment = if (compact) Alignment.Start else Alignment.CenterHorizontally) {
+        if (isHp) {
+            // Selo 9¾ + chapéu, como na referência do tema.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape)
+                        .background(HpColors.brown)
+                        .border(1.5.dp, HpColors.gold, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "9¾", color = HpColors.cream, fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif
+                    )
+                }
+                SortingHatMark(Modifier.size(46.dp))
+            }
+            Spacer(Modifier.height(4.dp))
+        }
         Text(
-            text = date,
-            color = color.copy(alpha = 0.85f),
+            text = if (isHp) date.uppercase(locale) else date,
+            color = if (isHp) HpColors.burgundy else color.copy(alpha = 0.85f),
             fontSize = if (compact) 15.sp else 17.sp,
-            fontWeight = FontWeight.Medium
+            fontWeight = if (isHp) FontWeight.Bold else FontWeight.Medium,
+            fontFamily = if (isHp) FontFamily.Serif else FontFamily.Default,
+            letterSpacing = if (isHp) 1.5.sp else 0.sp
         )
         Text(
             text = time,
             color = color,
             fontSize = if (compact) 56.sp else 84.sp,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            fontFamily = if (isHp) FontFamily.Serif else FontFamily.Default,
+            style = if (isHp) TextStyle(
+                shadow = Shadow(
+                    color = HpColors.cream.copy(alpha = 0.8f),
+                    offset = Offset(0f, 3f),
+                    blurRadius = 6f
+                )
+            ) else TextStyle.Default
         )
     }
 }
@@ -580,6 +664,8 @@ fun AppIcon(
         label = "tapBounce"
     )
 
+    val isHp = prefs.launcherTheme == LauncherTheme.HARRY_POTTER
+    val tileTint = if (isHp) HpColors.tileFor(app.key) else null
     val translationY = if (effect == IconAnimation.FLUTUAR) phase * 5f * intensity else 0f
     val rotation = if (effect == IconAnimation.BALANCO) phase * 5f * intensity else 0f
     val pulseScale = if (effect == IconAnimation.PULSO) 1f + phase * 0.05f * intensity else 1f
@@ -599,6 +685,7 @@ fun AppIcon(
         GlassPanel(
             prefs = prefs,
             radiusDp = (prefs.cornerRadius * 0.62f).coerceIn(10f, 34f),
+            tileTint = tileTint,
             modifier = Modifier
                 .size((prefs.iconSize + 14).dp)
                 .graphicsLayer {
@@ -616,15 +703,19 @@ fun AppIcon(
                         contentDescription = labelOverride ?: app.label,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
-                            .size(prefs.iconSize.dp)
-                            .clip(RoundedCornerShape((prefs.cornerRadius * 0.5f).dp))
+                            .size(if (isHp) (prefs.iconSize * 0.84f).dp else prefs.iconSize.dp)
+                            .clip(
+                                if (isHp) CircleShape
+                                else RoundedCornerShape((prefs.cornerRadius * 0.5f).dp)
+                            )
                     )
                 } else {
                     Text(
                         text = (labelOverride ?: app.label).take(1).uppercase(),
-                        color = color,
+                        color = tileTint?.let { HpColors.onTile(it) } ?: color,
                         fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = if (isHp) FontFamily.Serif else FontFamily.Default
                     )
                 }
                 // Brilho varrendo o ícone (efeito shine).
@@ -654,6 +745,14 @@ fun AppIcon(
                 text = labelOverride ?: app.label,
                 color = color,
                 fontSize = 12.sp,
+                fontWeight = if (isHp) FontWeight.SemiBold else FontWeight.Normal,
+                style = if (isHp) TextStyle(
+                    shadow = Shadow(
+                        color = HpColors.cream.copy(alpha = 0.85f),
+                        offset = Offset(0f, 1.5f),
+                        blurRadius = 3f
+                    )
+                ) else TextStyle.Default,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
@@ -673,18 +772,24 @@ fun LiveClockTile(prefs: LauncherPrefs) {
             delay(1_000)
         }
     }
-    val color = contentColorFor(prefs)
+    val isHp = prefs.launcherTheme == LauncherTheme.HARRY_POTTER
+    val color = if (isHp) HpColors.cream else contentColorFor(prefs)
+    val labelColor = contentColorFor(prefs)
     val time = SimpleDateFormat("HH:mm", Locale("pt", "BR")).format(now)
     val seconds = SimpleDateFormat("ss", Locale("pt", "BR")).format(now)
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(4.dp)) {
         GlassPanel(
             prefs = prefs,
             radiusDp = (prefs.cornerRadius * 0.62f).coerceIn(10f, 34f),
+            tileTint = if (isHp) HpColors.brown else null,
             modifier = Modifier.size((prefs.iconSize + 14).dp)
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(time, color = color, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        time, color = color, fontSize = 19.sp, fontWeight = FontWeight.Bold,
+                        fontFamily = if (isHp) FontFamily.Serif else FontFamily.Default
+                    )
                     Text(
                         ":$seconds",
                         color = color.copy(alpha = 0.7f),
@@ -696,7 +801,7 @@ fun LiveClockTile(prefs: LauncherPrefs) {
         }
         if (prefs.showLabels) {
             Spacer(Modifier.height(4.dp))
-            Text("Relógio", color = color, fontSize = 12.sp, textAlign = TextAlign.Center)
+            Text("Relógio", color = labelColor, fontSize = 12.sp, textAlign = TextAlign.Center)
         }
     }
 }
@@ -711,6 +816,7 @@ fun LiveCalendarTile(prefs: LauncherPrefs) {
             delay(60_000)
         }
     }
+    val isHp = prefs.launcherTheme == LauncherTheme.HARRY_POTTER
     val color = contentColorFor(prefs)
     val locale = Locale("pt", "BR")
     val weekday = SimpleDateFormat("EEE", locale).format(now)
@@ -722,13 +828,14 @@ fun LiveCalendarTile(prefs: LauncherPrefs) {
         GlassPanel(
             prefs = prefs,
             radiusDp = (prefs.cornerRadius * 0.62f).coerceIn(10f, 34f),
+            tileTint = if (isHp) HpColors.cream else null,
             modifier = Modifier.size((prefs.iconSize + 14).dp)
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         weekday,
-                        color = Color(0xFFEF4444),
+                        color = if (isHp) HpColors.burgundy else Color(0xFFEF4444),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -796,16 +903,18 @@ fun DrawerButton(prefs: LauncherPrefs, onClick: () -> Unit) {
             .clickable { onClick() }
             .padding(4.dp)
     ) {
+        val isHp = prefs.launcherTheme == LauncherTheme.HARRY_POTTER
         GlassPanel(
             prefs = prefs,
             radiusDp = (prefs.cornerRadius * 0.62f).coerceIn(10f, 34f),
+            tileTint = if (isHp) HpColors.orange else null,
             modifier = Modifier.size((prefs.iconSize + 14).dp)
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.Filled.Apps,
                     contentDescription = "Todos os apps",
-                    tint = contentColorFor(prefs),
+                    tint = if (isHp) HpColors.darkBrown else contentColorFor(prefs),
                     modifier = Modifier.size(30.dp)
                 )
             }
@@ -1247,21 +1356,57 @@ fun SettingsScreen(
                     }
                 }
                 Text(
-                    "Liquid Glass sobre o seu papel de parede. Tudo é salvo automaticamente.",
+                    if (prefs.launcherTheme == LauncherTheme.HARRY_POTTER) {
+                        "Tema Harry Potter ativo: pergaminho dourado, velas flutuantes " +
+                            "e ícones circulares marrom, laranja e creme. " +
+                            "Tudo é salvo automaticamente."
+                    } else {
+                        "Liquid Glass sobre o seu papel de parede. " +
+                            "Tudo é salvo automaticamente."
+                    },
                     color = color.copy(alpha = 0.75f),
                     fontSize = 14.sp
                 )
 
-                SectionTitle("Vidro", color)
+                SectionTitle("Temas do launcher", color)
+                Text(
+                    "O tema troca o visual inteiro (fundo, painéis, ícones e relógio) " +
+                        "sem mexer no seu layout, pastas e widgets. Depois dá para " +
+                        "trocar só o papel de parede e manter o tema.",
+                    color = color.copy(alpha = 0.75f),
+                    fontSize = 14.sp
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    ThemePreviewCard(
+                        theme = LauncherTheme.LIQUID_GLASS,
+                        selected = prefs.launcherTheme == LauncherTheme.LIQUID_GLASS,
+                        modifier = Modifier.weight(1f)
+                    ) { onUpdate { it.withTheme(LauncherTheme.LIQUID_GLASS) } }
+                    ThemePreviewCard(
+                        theme = LauncherTheme.HARRY_POTTER,
+                        selected = prefs.launcherTheme == LauncherTheme.HARRY_POTTER,
+                        modifier = Modifier.weight(1f)
+                    ) { onUpdate { it.withTheme(LauncherTheme.HARRY_POTTER) } }
+                }
+
+                SectionTitle(
+                    if (prefs.launcherTheme == LauncherTheme.HARRY_POTTER) "Painéis do tema"
+                    else "Vidro",
+                    color
+                )
                 SliderRow(
-                    label = "Transparência do vidro",
+                    label = if (prefs.launcherTheme == LauncherTheme.HARRY_POTTER) "Opacidade dos painéis" else "Transparência do vidro",
                     valueText = "${(prefs.glassAlpha * 100).toInt()}% de opacidade",
                     value = prefs.glassAlpha,
                     range = 0.05f..0.95f,
                     color = color
                 ) { v -> onUpdate { it.copy(glassAlpha = v) } }
                 SliderRow(
-                    label = "Brilho e borda do vidro",
+                    label = if (prefs.launcherTheme == LauncherTheme.HARRY_POTTER) "Brilho das bordas douradas" else "Brilho e borda do vidro",
                     valueText = "${(prefs.glassIntensity * 100).toInt()}%",
                     value = prefs.glassIntensity,
                     range = 0f..1f,
@@ -1275,20 +1420,29 @@ fun SettingsScreen(
                     color = color
                 ) { v -> onUpdate { it.copy(cornerRadius = v) } }
 
-                Text("Cor do vidro", color = color, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    tintPresets.take(5).forEach { (name, c) ->
-                        TintDot(name, c, prefs.tintArgb == c.toArgb()) {
-                            onUpdate { it.copy(tintArgb = c.toArgb()) }
+                if (prefs.launcherTheme == LauncherTheme.HARRY_POTTER) {
+                    Text(
+                        "As cores marrom, laranja, creme e dourado são do tema. " +
+                            "Volte ao Liquid Glass para escolher a cor do vidro.",
+                        color = color.copy(alpha = 0.75f),
+                        fontSize = 14.sp
+                    )
+                } else {
+                    Text("Cor do vidro", color = color, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        tintPresets.take(5).forEach { (name, c) ->
+                            TintDot(name, c, prefs.tintArgb == c.toArgb(), color) {
+                                onUpdate { it.copy(tintArgb = c.toArgb()) }
+                            }
                         }
                     }
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    tintPresets.drop(5).forEach { (name, c) ->
-                        TintDot(name, c, prefs.tintArgb == c.toArgb()) {
-                            onUpdate { it.copy(tintArgb = c.toArgb()) }
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        tintPresets.drop(5).forEach { (name, c) ->
+                            TintDot(name, c, prefs.tintArgb == c.toArgb(), color) {
+                                onUpdate { it.copy(tintArgb = c.toArgb()) }
+                            }
                         }
                     }
                 }
@@ -1323,9 +1477,10 @@ fun SettingsScreen(
 
                 SectionTitle("Papel de parede", color)
                 Text(
-                    "Escolha o fundo do launcher: o papel de parede do sistema, " +
-                        "uma imagem, um GIF animado, um vídeo em loop ou o " +
-                        "gradiente animado embutido.",
+                    "Escolha o fundo do launcher: o fundo do tema ativo, o papel " +
+                        "de parede do sistema, uma imagem, um GIF animado, um " +
+                        "vídeo em loop ou o gradiente animado embutido. Trocar o " +
+                        "fundo não desfaz o tema.",
                     color = color.copy(alpha = 0.75f),
                     fontSize = 14.sp
                 )
@@ -1335,6 +1490,7 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val typeLabels = listOf(
+                        BackgroundType.TEMA to "Do tema",
                         BackgroundType.SISTEMA to "Sistema",
                         BackgroundType.IMAGEM to "Imagem",
                         BackgroundType.GIF to "GIF animado",
@@ -1583,7 +1739,7 @@ fun SettingsScreen(
                     color = color
                 ) { checked -> onUpdate { it.copy(liveIcons = checked) } }
 
-                SectionTitle("Tema", color)
+                SectionTitle("Modo claro / escuro", color)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThemeMode.entries.forEach { mode ->
                         val label = when (mode) {
@@ -1638,7 +1794,7 @@ fun SettingsScreen(
 
                 Spacer(Modifier.height(28.dp))
                 Text(
-                    "MZN Liquid Launcher 1.4.0 • Feito para deixar o Android com visual de vidro líquido.",
+                    "MZN Liquid Launcher 1.5.0 • Temas Liquid Glass e Harry Potter, do seu jeito.",
                     color = color.copy(alpha = 0.6f),
                     fontSize = 12.sp
                 )
@@ -1736,7 +1892,7 @@ fun SwitchRow(
 }
 
 @Composable
-fun TintDot(name: String, tint: Color, selected: Boolean, onClick: () -> Unit) {
+fun TintDot(name: String, tint: Color, selected: Boolean, labelColor: Color, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             modifier = Modifier
@@ -1745,13 +1901,13 @@ fun TintDot(name: String, tint: Color, selected: Boolean, onClick: () -> Unit) {
                 .background(tint.copy(alpha = 0.75f))
                 .border(
                     width = if (selected) 3.dp else 1.dp,
-                    color = if (selected) Color.White else Color.White.copy(alpha = 0.5f),
+                    color = if (selected) labelColor else labelColor.copy(alpha = 0.5f),
                     shape = CircleShape
                 )
                 .clickable { onClick() }
         )
         Spacer(Modifier.height(4.dp))
-        Text(name, fontSize = 11.sp, color = Color.White.copy(alpha = 0.9f))
+        Text(name, fontSize = 11.sp, color = labelColor.copy(alpha = 0.9f))
     }
 }
 

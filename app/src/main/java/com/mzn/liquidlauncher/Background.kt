@@ -91,6 +91,13 @@ fun LauncherBackground(prefs: LauncherPrefs) {
     Box(modifier) {
         when (prefs.backgroundType) {
             BackgroundType.SISTEMA -> Unit
+            BackgroundType.TEMA -> {
+                if (prefs.launcherTheme == LauncherTheme.HARRY_POTTER) {
+                    HarryPotterBackground(prefs)
+                } else {
+                    AnimatedGradientBackground(prefs)
+                }
+            }
             BackgroundType.ANIMADO -> AnimatedGradientBackground(prefs)
             BackgroundType.IMAGEM, BackgroundType.GIF -> UriImageBackground(prefs)
             BackgroundType.VIDEO -> VideoBackground(prefs)

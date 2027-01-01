@@ -541,14 +541,14 @@ fun BubbleLevelScreen(
                 Canvas(Modifier.size(280.dp)) {
                     val center = Offset(size.width / 2, size.height / 2)
                     val radius = size.minDimension / 2
-                    drawCircle(Color.White.copy(alpha = 0.12f), radius, center)
-                    drawCircle(Color.White.copy(alpha = 0.5f), radius, center, style =
+                    drawCircle(color.copy(alpha = 0.10f), radius, center)
+                    drawCircle(color.copy(alpha = 0.5f), radius, center, style =
                         androidx.compose.ui.graphics.drawscope.Stroke(width = 2f))
-                    drawCircle(Color.White.copy(alpha = 0.5f), radius * 0.18f, center, style =
+                    drawCircle(color.copy(alpha = 0.5f), radius * 0.18f, center, style =
                         androidx.compose.ui.graphics.drawscope.Stroke(width = 2f))
-                    drawLine(Color.White.copy(alpha = 0.35f),
+                    drawLine(color.copy(alpha = 0.35f),
                         Offset(center.x - radius, center.y), Offset(center.x + radius, center.y), 1.5f)
-                    drawLine(Color.White.copy(alpha = 0.35f),
+                    drawLine(color.copy(alpha = 0.35f),
                         Offset(center.x, center.y - radius), Offset(center.x, center.y + radius), 1.5f)
                     val maxTilt = 25f
                     val bx = center.x + (shownX / maxTilt).coerceIn(-1f, 1f) * radius * 0.82f
@@ -723,7 +723,7 @@ fun MonitorRow(label: String, value: String, color: Color) {
     Row(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.08f))
+            .background(color.copy(alpha = 0.12f))
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
         Text(label, color = color.copy(alpha = 0.8f), modifier = Modifier.weight(1f))

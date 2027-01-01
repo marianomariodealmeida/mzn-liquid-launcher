@@ -3,7 +3,11 @@
 Launcher Android nativo (Kotlin + Jetpack Compose) que deixa o celular com
 visual inspirado no iOS / Liquid Glass: ícones e menus de vidro translúcido
 sobre o seu papel de parede, dock flutuante, relógio grande e
-personalização de praticamente tudo.
+personalização de praticamente tudo. A partir da 1.5.0 ele tem **temas**:
+além do Liquid Glass, o tema **Harry Potter** (pergaminho dourado, velas
+flutuantes, castelo em silhueta, ícones circulares marrom/laranja/creme,
+selo 9¾ e relógio em fonte serifada), trocável em Personalizar → Temas do
+launcher sem perder layout, pastas ou widgets.
 
 > Projeto independente, sem vínculo com Apple ou Google. "Liquid Glass" aqui
 > descreve apenas o estilo visual de vidro translúcido.
@@ -15,6 +19,11 @@ personalização de praticamente tudo.
 - **Vidro de verdade sobre o wallpaper**: a janela do launcher é
   transparente e mostra o papel de parede do sistema atrás dos painéis.
 - **Gaveta de apps completa** com busca e ícones reais dos apps instalados.
+- **Temas do launcher** (1.5.0): Liquid Glass e Harry Potter, com prévia
+  visual em Personalizar. O tema troca fundo próprio, painéis, tiles dos
+  ícones, relógio e cores dos botões; o papel de parede pode ser trocado
+  depois (imagem, GIF, vídeo ou sistema) sem desfazer o tema, e a opção
+  "Do tema" volta ao fundo dele.
 - **Personalização persistente** (salva no aparelho):
   - transparência/opacidade do vidro;
   - cor/tint do vidro (9 presets: Cristal, Grafite, Azul, Céu, Roxo,

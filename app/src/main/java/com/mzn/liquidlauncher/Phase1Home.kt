@@ -492,10 +492,12 @@ private fun HomePage(
 @Composable
 private fun FolderIcon(folder: HomeItem, apps: List<AppEntry>, prefs: LauncherPrefs) {
     val color = contentColorFor(prefs)
+    val isHp = prefs.launcherTheme == LauncherTheme.HARRY_POTTER
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(4.dp)) {
         GlassPanel(
             prefs = prefs,
             radiusDp = (prefs.cornerRadius * 0.62f).coerceIn(10f, 34f),
+            tileTint = if (isHp) HpColors.burgundy else null,
             modifier = Modifier.size((prefs.iconSize + 14).dp)
         ) {
             val inside = folder.appKeys.mapNotNull { key -> apps.firstOrNull { it.key == key } }.take(4)
@@ -510,9 +512,13 @@ private fun FolderIcon(folder: HomeItem, apps: List<AppEntry>, prefs: LauncherPr
                             if (icon != null) {
                                 Image(icon, contentDescription = null,
                                     modifier = Modifier.size((prefs.iconSize * 0.38f).dp)
-                                        .clip(RoundedCornerShape(6.dp)))
+                                        .clip(if (isHp) CircleShape else RoundedCornerShape(6.dp)))
                             } else {
-                                Text(app.label.take(1), color = color, fontSize = 14.sp)
+                                Text(
+                                    app.label.take(1),
+                                    color = if (isHp) HpColors.cream else color,
+                                    fontSize = 14.sp
+                                )
                             }
                         }
                     }
@@ -521,7 +527,9 @@ private fun FolderIcon(folder: HomeItem, apps: List<AppEntry>, prefs: LauncherPr
         }
         if (prefs.showLabels) {
             Spacer(Modifier.height(4.dp))
-            Text(folder.name.ifBlank { "Pasta" }, color = color, fontSize = 12.sp,
+            Text(
+                folder.name.ifBlank { "Pasta" }, color = color, fontSize = 12.sp,
+                fontWeight = if (isHp) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                 modifier = Modifier.width((prefs.iconSize + 22).dp))
         }
