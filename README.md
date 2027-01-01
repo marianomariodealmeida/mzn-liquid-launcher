@@ -24,6 +24,15 @@ launcher sem perder layout, pastas ou widgets.
   ícones, relógio e cores dos botões; o papel de parede pode ser trocado
   depois (imagem, GIF, vídeo ou sistema) sem desfazer o tema, e a opção
   "Do tema" volta ao fundo dele.
+- **Central de controle própria** (1.6.0): deslize para baixo a partir do
+  relógio ou toque na pílula "Central de controle" na home. Ela segue o
+  tema ativo (Liquid Glass ou Harry Potter, com card de conexões 2x2, card
+  de música, sliders verticais de brilho/volume e botões circulares).
+  Lanterna, volume e mídia alternam direto; brilho/rotação usam a
+  permissão "modificar configurações" e o Não Perturbe o acesso próprio
+  dele, concedidos pelo usuário; Wi-Fi, Bluetooth, modo avião e dados
+  móveis abrem o painel oficial do Android, porque o sistema não deixa o
+  launcher alternar esses itens nem trocar o visual da cortina dele.
 - **Personalização persistente** (salva no aparelho):
   - transparência/opacidade do vidro;
   - cor/tint do vidro (9 presets: Cristal, Grafite, Azul, Céu, Roxo,

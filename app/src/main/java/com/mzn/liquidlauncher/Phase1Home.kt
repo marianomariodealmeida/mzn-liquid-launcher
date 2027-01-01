@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -136,6 +138,7 @@ fun Phase1Home(
     onOpenDrawer: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenTools: () -> Unit,
+    onOpenControl: () -> Unit,
     onLongPress: (AppEntry) -> Unit
 ) {
     val context = LocalContext.current
@@ -233,11 +236,81 @@ fun Phase1Home(
                 }
             }
             if (!landscape) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .pointerInput(Unit) {
+                            var totalY = 0f
+                            detectVerticalDragGestures(
+                                onDragStart = { totalY = 0f },
+                                onVerticalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    totalY += dragAmount
+                                    if (totalY > 90f) {
+                                        totalY = 0f
+                                        onOpenControl()
+                                    }
+                                }
+                            )
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
                     ClockHeader(prefs, compact = false)
                     DepthForeground(prefs)
                 }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    GlassPanel(prefs = prefs, radiusDp = 999f) {
+                        Row(
+                            modifier = Modifier.clickable { onOpenControl() }
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Filled.KeyboardArrowDown,
+                                contentDescription = "Abrir central de controle",
+                                tint = contentColorFor(prefs),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(3.dp))
+                            Text(
+                                "Central de controle",
+                                color = contentColorFor(prefs),
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.height(6.dp))
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    GlassPanel(prefs = prefs, radiusDp = 999f) {
+                        Row(
+                            modifier = Modifier.clickable { onOpenControl() }
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Filled.KeyboardArrowDown,
+                                contentDescription = "Abrir central de controle",
+                                tint = contentColorFor(prefs),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(3.dp))
+                            Text(
+                                "Central de controle",
+                                color = contentColorFor(prefs),
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
             }
 
             HorizontalPager(

@@ -140,7 +140,7 @@ data class AppEntry(
 
 enum class ThemeMode { AUTOMATICO, CLARO, ESCURO }
 
-enum class Screen { HOME, DRAWER, SETTINGS, TOOLS, LEVEL, MONITOR }
+enum class Screen { HOME, DRAWER, SETTINGS, TOOLS, LEVEL, MONITOR, CONTROL }
 
 enum class BackgroundType { SISTEMA, TEMA, IMAGEM, GIF, VIDEO, ANIMADO }
 
@@ -507,6 +507,7 @@ fun LiquidLauncherApp() {
                     onOpenDrawer = { screen = Screen.DRAWER },
                     onOpenSettings = { screen = Screen.SETTINGS },
                     onOpenTools = { screen = Screen.TOOLS },
+                    onOpenControl = { screen = Screen.CONTROL },
                     onLongPress = { menuApp = it }
                 )
                 Screen.DRAWER -> Phase1Drawer(
@@ -531,6 +532,7 @@ fun LiquidLauncherApp() {
                 )
                 Screen.LEVEL -> BubbleLevelScreen(prefs, ::update) { screen = Screen.TOOLS }
                 Screen.MONITOR -> MonitorScreen(prefs, ::update) { screen = Screen.TOOLS }
+                Screen.CONTROL -> ControlCenterScreen(prefs) { screen = Screen.HOME }
             }
         }
 
@@ -1794,7 +1796,7 @@ fun SettingsScreen(
 
                 Spacer(Modifier.height(28.dp))
                 Text(
-                    "MZN Liquid Launcher 1.5.0 • Temas Liquid Glass e Harry Potter, do seu jeito.",
+                    "MZN Liquid Launcher 1.6.0 • Temas e central de controle, do seu jeito.",
                     color = color.copy(alpha = 0.6f),
                     fontSize = 12.sp
                 )

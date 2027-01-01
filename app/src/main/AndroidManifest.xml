@@ -13,6 +13,12 @@
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Central de controle: lanterna, brilho/rotação (acesso especial
+         "modificar configurações", concedido pelo usuário) e Não Perturbe
+         (acesso à política de notificações, também concedido pelo usuário). -->
+    <uses-permission android:name="android.permission.FLASHLIGHT" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 
     <!-- Necessário para listar os apps lançáveis instalados no Android 11+. -->
     <queries>
